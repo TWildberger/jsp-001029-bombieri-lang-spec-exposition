@@ -1,0 +1,10 @@
+.lake/
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.tar.gz
+.DS_Store

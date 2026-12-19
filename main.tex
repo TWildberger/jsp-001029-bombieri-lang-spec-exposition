@@ -1,0 +1,128 @@
+\documentclass[11pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{xurl}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black,pdfauthor={Tyler Wildberger},pdftitle={From Truncated Vojta Inequalities to Strong Bombieri-Lang in Lean 4: Public Exposition and Specification Audit}]{hyperref}
+\newcommand{\code}{\path}
+\sloppy
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{remark}[theorem]{Remark}
+
+\title{\textbf{From Truncated Vojta Inequalities to Strong Bombieri--Lang in Lean~4:\\Public Mathematical Exposition and Machine-Checked Specification Audit of \texttt{BombieriLangConjecture.lean} and \texttt{TruncatedVojta.lean}}}
+
+\author{Tyler Wildberger\\
+\small Independent Researcher, Brooklyn, NY\\
+\small ORCID: \href{https://orcid.org/0009-0004-8896-0539}{\texttt{0009-0004-8896-0539}} \quad\textperiodcentered\quad \href{https://twildberger.ai}{\texttt{https://twildberger.ai}}}
+
+\date{December 19, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Faltings's 1983 proof of the Mordell conjecture established that every smooth projective curve \(C\) of genus \(g \ge 2\) over a number field \(F\) has only finitely many \(F\)-rational points. The higher-dimensional generalization---the \emph{Bombieri--Lang Conjecture} (\texttt{JSP-001029} / MathDB \texttt{\#395886})---predicts that on any smooth projective geometrically integral variety \(X\) of general type over \(F\), rational points \(X(F)\) are never Zariski-dense (\emph{weak} Bombieri--Lang), and more strongly lie outside finitely many points inside a canonical field-independent proper Zariski-closed geometric exceptional locus \(Z_{\mathrm{geom}} \subsetneq X\) (\emph{strong} Bombieri--Lang).
+
+In December 2026, two distinct Lean~4 formalization architectures emerged for this Diophantine summit: (1)~the birational divisorial-valuation specification \code{statements_only/BombieriLangConjecture.lean} (\code{AndrewVSutherland/alpoge-anon-claude}), which sidesteps Hironaka resolution of singularities by defining canonical volume \(h^0(n,m) \ge c m^n\) directly via K\"ahler differentials over divisorial \(k\)-valuation subrings, and (2)~the scheme-theoretic Vojta formalization (\code{TruncatedVojta.lean}, \code{EffectiveVojta.lean}, \code{UnboundedVojta.lean} in \code{openai/math} Family~383), which deduces strong Bombieri--Lang over arbitrary finitely generated characteristic-zero fields from Vojta's truncated height inequality and Lang's geometric exceptional-locus conjecture. Part~I of this monograph explains the Diophantine--Nevanlinna dictionary and compares both formal encodings side by side. Part~II presents a machine-checked specification audit via a standalone \texttt{sorry}-free Lean~\texttt{v4.36.0} module (\texttt{BombieriLangSpecAudit.lean}, replayed via external \texttt{leanchecker}), proving why the positive-dimension guard \(0 < n\) is indispensable, how \texttt{BombieriLangWith} collapses at \(n = 0\), how \texttt{IsDivisorial} and \texttt{PointsNotDense} specialize to curve finiteness at \(n = 1\), and why pinning number fields to \texttt{Type 0} loses zero universe generality (\(\texttt{Small.\{0\} }F\)).
+\end{abstract}
+
+\noindent\textbf{Provenance \& Attribution Notice (\texttt{JSP-001029} / MathDB \texttt{\#395886} Public Exposition Category).}
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt,topsep=4pt]
+  \item \textbf{Mathematical \& Upstream Lean~4 Credit:} Classical Diophantine foundations due to Gerd Faltings~\cite{faltings1983endlichkeit,faltings1991diophantine}, Serge Lang~\cite{lang1986hyperbolic}, Enrico Bombieri, and Paul Vojta~\cite{vojta1987diophantine}; birational Lean~4 specification \code{BombieriLangConjecture.lean} due to the authors of \code{AndrewVSutherland/alpoge-anon-claude}~\cite{sutherland2026alpoge}; truncated Vojta and strong Bombieri--Lang formalizations (\code{TruncatedVojta.lean}, \code{EffectiveVojta.lean}, \code{UnboundedVojta.lean}) due to the authors of \code{openai/math} Family~383~\cite{openaimath2026family383}.
+  \item \textbf{Scope of This Document:} Public mathematical exposition and independent Lean~\texttt{v4.36.0} specification audit (\texttt{BombieriLangSpecAudit.lean}, \texttt{0} \texttt{sorry}, \texttt{0} \texttt{native\_decide}, axioms \texttt{[propext, Classical.choice, Quot.sound]}). The author claims \emph{only} the \texttt{Exposition} category and claims neither mathematical discovery credit nor upstream formalization credit.
+\end{itemize}
+
+\section{Part I: Vojta's Dictionary and Two Ways to Formalize General Type}
+
+\subsection{Why Higher Dimensions Replace Finiteness by Geometric Exceptional Loci}
+
+Let \(X\) be a smooth projective geometrically integral variety of dimension \(n \ge 1\) over a number field \(F\), with canonical line bundle \(\omega_X = \bigwedge^n \Omega^1_{X/F}\). Recall that \(X\) is of \emph{general type} when \(\omega_X\) is big, meaning its Kodaira--Iitaka canonical volume is strictly positive:
+\[
+  \mathrm{vol}(\omega_X) \;:=\; \limsup_{m \to \infty} \frac{h^0(X, \omega_X^{\otimes m})}{m^n / n!} \;>\; 0.
+\]
+For a curve (\(n = 1\)), \(\deg \omega_X = 2g - 2\), so general type means \(g \ge 2\), where Faltings~\cite{faltings1983endlichkeit} proved \(|X(F)| < \infty\). Once \(n \ge 2\), however, blowing up a point on a surface of general type (or embedding a rational curve \(\mathbb{P}^1_F \hookrightarrow X\)) creates infinitely many \(F\)-rational points confined to a lower-dimensional subvariety! Consequently, Diophantine geometry distinguishes two progressively sharper statements~\cite{lang1986hyperbolic}:
+\begin{enumerate}[leftmargin=1.8em,itemsep=2pt]
+  \item \textbf{Weak Bombieri--Lang:} For every number field \(F\), \(X(F)\) is contained in a proper Zariski-closed subset \(Z_F \subsetneq X\) (which might a priori expand as \(F\) is enlarged to finite extensions \(L / F\)).
+  \item \textbf{Strong Bombieri--Lang:} There exists a \emph{single} proper Zariski-closed subset \(Z_{\mathrm{geom}} \subsetneq X\)---the Zariski closure of the union of all positive-dimensional subvarieties of \(X_{\overline{F}}\) that are not of general type, completely independent of the base field---such that \((X \setminus Z_{\mathrm{geom}})(L)\) is \textbf{finite} for every finite extension \(L / F\) (and indeed every finitely generated field \(L\) of characteristic zero).
+\end{enumerate}
+
+Paul Vojta~\cite{vojta1987diophantine} observed in 1987 that strong Bombieri--Lang corresponds under his Nevanlinna--Diophantine dictionary to the Second Main Theorem of value distribution theory. Taking \(D = 0\) in Vojta's \emph{truncated} height inequality with logarithmic root discriminant \(d(P)\),
+\[
+  N^{(1)}_S(D, P) + d(P) \;\ge\; h_{K_X + D}(P) - \varepsilon h_A(P) - O(1)
+  \qquad \bigl(P \in (X \setminus Z)(L)\bigr),
+\]
+and specializing to \(F\)-rational points (where \(d(P) = 0\) and \(D = 0\)) forces \((h_{K_X} - \varepsilon h_A)(P) \le O(1)\). Because \(K_X\) is big (Kodaira's lemma writes \(m K_X \sim A + E\) for ample \(A\) and effective \(E\)), choosing \(\varepsilon < 1/m\) bounds the ample Weil height \(h_A(P) \le B\) outside \(Z \cup \mathrm{Supp}(E)\), and Northcott's finiteness theorem yields \(|(X \setminus Z_{\mathrm{geom}})(F)| < \infty\)! This exact chain---truncated Vojta inequality with multiplicity-\(1\) counting functions and root-discriminant weight \(1\), plus Lang's geometric theorem that non-general-type subvarieties form a proper closed union---is what \code{openai/math} Family~383 formalizes across \code{TruncatedVojta.lean}, \code{EffectiveVojta.lean}, and \code{UnboundedVojta.lean}~\cite{openaimath2026family383}.
+
+\subsection{Comparing the Two Lean~4 Specifications Side by Side}
+
+How does one state ``\(X\) is a variety of general type'' in Lean~4 if Mathlib does not yet include Hironaka's 1964 resolution of singularities for arbitrary singular projective varieties? Table~\ref{tab:bl-comparison} contrasts the clever birational bypass in \code{BombieriLangConjecture.lean}~\cite{sutherland2026alpoge} against the scheme-theoretic pair architecture in \code{TruncatedVojta.lean}~\cite{openaimath2026family383}.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\begin{tabular}{@{}p{0.22\textwidth}p{0.35\textwidth}p{0.36\textwidth}@{}}
+\toprule
+\textbf{Design Axis} & \textbf{\texttt{BombieriLangConjecture.lean}~\cite{sutherland2026alpoge}} & \textbf{\texttt{TruncatedVojta.lean} / \texttt{EffectiveVojta.lean}~\cite{openaimath2026family383}} \\
+\midrule
+Ambient Variety & Homogeneous prime ideal \texttt{ProjVariety k} in \(k[X_0,\dots,X_M]\) (\texttt{isPrime}, \texttt{homogeneous}, \texttt{relevant}). & Smooth proper / projective integral schemes and log pairs \((X, D)\) over number fields \& finitely generated characteristic-\(0\) fields. \\
+General Type Without Hironaka & Birational invariant on \(K = \mathrm{Frac}(R/I)^{(0)}\): global sections over all divisorial \(k\)-valuation subrings \texttt{IsDivisorial k n O} satisfy \(h^0(n,m) \ge c m^n\). & Big log-canonical divisor \(K_X + D\) on smooth projective models; Lang geometric exceptional locus \(Z \subsetneq X\). \\
+Target Conclusion & \texttt{PointsNotDense F} (\(\exists G \notin I\) homogeneous vanishing on \(V(F)\)); \texttt{StrongBombieriLang} makes \(G\) over \(\overline{\mathbb{Q}}\) uniform across all \(F'/F\). & Direct finiteness \(|(X \setminus Z)(K)| < \infty\) for every finitely generated field \(K\) with \(\mathrm{char}(K) = 0\), plus integral-section finiteness. \\
+Effective Content & \texttt{BombieriLangWith}: dichotomy between bounded Weil height \(\le B\) and bounded-height hypersurface \texttt{Exceptional e}. & Explicit algorithm computing \((Z, C)\) from finite presentation (while noting curve point counts \(|C(F)|\) are not uniform in \((g, F)\) alone). \\
+\bottomrule
+\end{tabular}
+\caption{Architectural comparison of the two December 2026 Lean~4 Bombieri--Lang formalizations.}
+\label{tab:bl-comparison}
+\end{table}
+
+\section{Part II: Machine-Checked Specification \& Boundary Audit}
+
+Inspecting \code{BombieriLangConjecture.lean} line by line reveals several delicate edge cases: \texttt{BombieriLang} explicitly requires \texttt{0 < n} on line~106, whereas \texttt{BombieriLangWith} on line~146 omits \texttt{0 < n}; divisorial valuations parameterize transcendence bases by \texttt{Fin (n - 1)} (using truncated natural subtraction at \(n = 1\)); and number fields are quantified over \texttt{(F : Type)} (\texttt{Type 0}). Our companion Lean~\texttt{v4.36.0} module \texttt{BombieriLangSpecAudit.lean} (\texttt{0} \texttt{sorry}, \texttt{0} \texttt{native\_decide}, axioms \texttt{[propext, Classical.choice, Quot.sound]}, replayed via external \texttt{leanchecker}) audits all five specification questions formally.
+
+\subsection{1. Dimension-Zero Boundary Behavior: Why \texttt{0 < n} Is Load-Bearing}
+At \(n = 0\), \(m^0 = 1\), so a \(0\)-dimensional point variety trivially satisfies \(h^0(0, m) = 1 \ge 1 \cdot m^0\). What happens if \texttt{0 < n} is omitted from \texttt{BombieriLang}, versus omitted from \texttt{BombieriLangWith}?
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Counterexample Without \texttt{0 < n} in \texttt{BombieriLang} (\code{pointProjVariety_not_pointsNotDense}):} We construct the explicit homogeneous prime ideal \(I = (X_1) \subset k[X_0, X_1]\) defining the single rational point \(V_0 = \{[1 : 0]\} \subset \mathbb{P}^1_k\), verify every field of \texttt{ProjVariety k} (\texttt{isPrime}, \texttt{homogeneous}, and \(X_0 \notin I\) for \texttt{relevant}), and prove \(\neg\,V_0.\texttt{PointsNotDense }k\) over every field \(k\): any homogeneous polynomial \(G(X_0, X_1)\) vanishing at \((1, 0)\) belongs to \((X_1) = I\)! Thus \texttt{0 < n} in \texttt{BombieriLang} is strictly load-bearing.
+  \item \textbf{Graceful Collapse at \(n = 0\) in \texttt{BombieriLangWith} (\code{not_exceptional_fin_zero}):} Why did \texttt{BombieriLangWith} safely omit \texttt{0 < n}? Because \texttt{BombieriLangWith} states a disjunction \texttt{weilHeight x <= B \(\vee\) Exceptional e x} on \(x : \mathrm{Fin}\;n \to F\). We prove in \texttt{BombieriLangSpecAudit.lean} that for \(x = \texttt{Fin.elim0} : \mathrm{Fin}\;0 \to F\) over any \texttt{[CharZero F]} ring, \(\texttt{Exceptional }e\;\texttt{Fin.elim0}\) is unconditionally \texttt{False} (a non-zero integer constant polynomial cannot vanish at the empty tuple in characteristic zero!), cleanly collapsing the disjunction to the true statement that \(0\)-dimensional varieties have bounded Weil height.
+\end{itemize}
+
+\subsection{2. Curve-Case (\texorpdfstring{\(n = 1\)}{n = 1}) Sanity and Number-Field Universe Invariance}
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Divisorial Valuations \& Finiteness at \(n = 1\) (\code{isDivisorial_one_iff_nontrivial_k_valuation}, \code{affine_points_finite_of_homogeneous_vanishing}):} At \(n = 1\), \(\mathrm{Fin}(1 - 1) = \mathrm{Fin}\;0\) is empty, and we verify via \texttt{MvPolynomial.isEmptyAlgEquiv} that \texttt{IsDivisorial k 1 O} reduces cleanly to non-trivial \(k\)-valuation rings \(k \subseteq O \subsetneq K\) (places of the curve \(C/k\)), while any non-zero homogeneous \(G\) of degree \(e\) on \(\mathbb{P}^1_F\) vanishes on at most \(e\) affine points \([1 : t]\) (recovering finite cardinality from \texttt{PointsNotDense}).
+  \item \textbf{Universe Losslessness (\code{small_zero_of_numberField}):} Every number field \((F : \text{Type }u)\) with \texttt{[Field F] [NumberField F]} is finite-dimensional over \(\mathbb{Q}\); mapping each element to its coordinates in a finite \(\mathbb{Q}\)-basis (\(\texttt{Module.finBasis }\mathbb{Q}\;F\)) injects \(F\) into \(\mathrm{Fin}(\mathrm{finrank}_{\mathbb{Q}} F) \to \mathbb{Q} : \text{Type }0\), proving \(\texttt{Small.\{0\} }F\) across all Lean universes \(u\).
+\end{itemize}
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\begin{tabular}{@{}p{0.37\textwidth}p{0.35\textwidth}p{0.21\textwidth}@{}}
+\toprule
+\textbf{Theorem in \texttt{BombieriLangSpecAudit.lean}} & \textbf{Specification Property Audited} & \textbf{Kernel Verdict} \\
+\midrule
+\code{pointProjVariety_not_pointsNotDense} & \(V_0 = \{[1:0]\} \subset \mathbb{P}^1_k\) proves \texttt{0 < n} is indispensable in \texttt{BombieriLang}. & Proved (\texttt{leanchecker} OK) \\
+\code{not_exceptional_fin_zero} & \texttt{Exceptional e Fin.elim0} is \texttt{False} over \texttt{CharZero}, collapsing \(n=0\) to height bound. & Proved (\texttt{leanchecker} OK) \\
+\code{isDivisorial_one_iff_nontrivial_k_valuation} & \texttt{IsDivisorial k 1 O} faithfully characterizes curve places \(k \subseteq O \subsetneq K\). & Proved (\texttt{leanchecker} OK) \\
+\code{small_zero_of_numberField} & Every \texttt{[NumberField F]} in \texttt{Type u} satisfies \texttt{Small.\{0\} F} via \(\mathbb{Q}\)-basis injection. & Proved (\texttt{leanchecker} OK) \\
+\code{affine_points_finite_of_homogeneous_vanishing} & Degree-\(e\) homogeneous \(G \neq 0\) on \(\mathbb{P}^1_F\) bounds affine points to \(\le e\). & Proved (\texttt{leanchecker} OK) \\
+\bottomrule
+\end{tabular}
+\caption{Summary of machine-checked audit theorems in \texttt{BombieriLangSpecAudit.lean} (Lean \texttt{v4.36.0}).}
+\label{tab:bl-audit}
+\end{table}
+
+\paragraph{AI \& Authorship Disclosure.}
+All mathematical discovery and upstream Lean~4 formalization credit belongs to Faltings, Lang, Bombieri, Vojta, the authors of \code{AndrewVSutherland/alpoge-anon-claude}~\cite{sutherland2026alpoge}, and the authors of \code{openai/math} Family~383~\cite{openaimath2026family383}. Large language models assisted with Lean~4 tactic iteration for \texttt{BombieriLangSpecAudit.lean} and LaTeX formatting; every theorem in \texttt{BombieriLangSpecAudit.lean} was deterministically verified by the Lean~\texttt{v4.36.0} kernel and external \texttt{leanchecker}, and reviewed in full by the author.
+
+\bibliographystyle{plainurl}
+\bibliography{references}
+
+\end{document}

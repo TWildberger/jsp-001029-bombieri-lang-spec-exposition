@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-spec-audit:
+    name: Build BombieriLangSpecAudit.lean (Lean 4.36.0 + leanchecker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@v1
+        with:
+          build: false
+      - name: Fetch Mathlib cache, build BombieriLangSpecAudit, and replay via leanchecker
+        run: |
+          lake exe cache get
+          lake build BombieriLangSpecAudit
+          lake env leanchecker --fresh BombieriLangSpecAudit
